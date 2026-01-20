@@ -1,17 +1,42 @@
 using System;
 using TMPro;
+using UnityEditor.SearchService;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class CodeManager : MonoBehaviour
 {
     [Header("UI")]
     [SerializeField] private TMP_Text codeField;
+    [SerializeField] private GameObject UI;
+    [SerializeField] private GameObject playAgainUI;
 
     [Header("Settings")]
     [SerializeField] private string placeholder = "Insert code...";
     [SerializeField] private int maxLength = 6;
 
+    [Header("Doors")]
+    [SerializeField] private Door[] doors;
+
     private string code = "";
+
+    public Timer timer;
+
+    private void OnEnable()
+    {
+        timer.timerFinished += DisablePlay;
+    }
+
+    private void DisablePlay()
+    {
+        UI.SetActive(false);
+        playAgainUI.SetActive(true);
+    }
+
+    public void RestartGame()
+    {
+        SceneManager.LoadScene("Level");
+    }
 
     private void Start()
     {
@@ -36,7 +61,20 @@ public class CodeManager : MonoBehaviour
         RefreshUI();
     }
 
-    public string GetCode() => code;
+    public void TryCode()
+    {
+        for (int i = 0; i < doors.Length; i++)
+        {
+            if (doors[i].doorPassword == code)
+            {
+                doors[i].OpenDoor();
+                break;
+            }
+        }
+
+        code = "";
+        RefreshUI();
+    }
 
     private void RefreshUI()
     {
