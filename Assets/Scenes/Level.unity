@@ -471,7 +471,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 75c6f3257750fa544af168e5762ffbfb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Timer
-  time: 60
+  time: 300
 --- !u!114 &45505920
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4283,8 +4283,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.830182, y: 0.2650714, z: 0.16792035}
-  m_Center: {x: 0.08490899, y: 0.3674643, z: 0.41603982}
+  m_Size: {x: 0.830182, y: 0.2650714, z: 0.23941958}
+  m_Center: {x: 0.08490902, y: 0.3674643, z: 0.3802901}
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
