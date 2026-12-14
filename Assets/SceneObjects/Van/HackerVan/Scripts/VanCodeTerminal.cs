@@ -3,6 +3,9 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
 
 /// <summary>
 /// Ecranul de pe masa din duba. La pornire se leaga singur de CodeManager-ul din scena:
@@ -30,6 +33,27 @@ public class VanCodeTerminal : MonoBehaviour
     [SerializeField] private bool moveDesktopCameraHere = false;
     [SerializeField] private Transform desktopCameraPoint;
 
+    [Header("Privit stânga-dreapta (doar cu camera mutată în dubă)")]
+    [Tooltip("A/D sau săgețile stânga/dreapta rotesc camera; la fel și tragerea cu mouse-ul ținând click dreapta.")]
+    [SerializeField] private bool allowLookAround = true;
+    [Tooltip("Cât se poate roti camera în fiecare parte față de ecran, în grade.")]
+    [Range(0f, 180f)]
+    [SerializeField] private float maxLookAngle = 80f;
+    [Tooltip("Viteza de rotire cu tastele, în grade pe secundă.")]
+    [SerializeField] private float keyTurnSpeed = 90f;
+    [Tooltip("Grade de rotire pentru fiecare pixel tras cu click dreapta apăsat.")]
+    [SerializeField] private float mouseDragSensitivity = 0.2f;
+
+    [Header("Zoom cu rotița mouse-ului (doar cu camera mutată în dubă)")]
+    [SerializeField] private bool allowZoom = true;
+    [Tooltip("Field of View-ul la zoom maxim (mai mic = mai aproape). Zoom-ul minim e Field of View-ul normal al camerei.")]
+    [Range(5f, 60f)]
+    [SerializeField] private float minFieldOfView = 25f;
+    [Tooltip("Cu câte grade se schimbă Field of View-ul la fiecare pas de rotiță.")]
+    [SerializeField] private float zoomStep = 5f;
+    [Tooltip("Cât de repede ajunge camera la zoom-ul dorit (mai mare = mai rapid).")]
+    [SerializeField] private float zoomSmoothing = 10f;
+
     [Header("Doar dacă scena nu are CodeManager")]
     [SerializeField] private string placeholder = "Insert code...";
     [SerializeField] private int maxLength = 6;
@@ -52,6 +76,15 @@ public class VanCodeTerminal : MonoBehaviour
     private bool timeUp;
     private Color statusDefaultColor = Color.green;
     private Color timerDefaultColor = Color.white;
+
+    private Transform lookCamera;
+    private float lookYaw;
+    private Vector2 lastMousePosition;
+    private bool dragging;
+
+    private Camera zoomCamera;
+    private float defaultFieldOfView;
+    private float targetFieldOfView;
 
     private void Awake()
     {
@@ -100,6 +133,8 @@ public class VanCodeTerminal : MonoBehaviour
     private void Update()
     {
         Refresh();
+        UpdateLook();
+        UpdateZoom();
     }
 
     // ---------- Butoanele de pe ecran ----------
@@ -164,7 +199,7 @@ public class VanCodeTerminal : MonoBehaviour
     public void PlayAgain()
     {
         if (codeManager != null) codeManager.RestartGame();
-        else SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        else SceneManager.LoadScene("MainMenu");
     }
 
     // ---------- Intern ----------
@@ -236,6 +271,91 @@ public class VanCodeTerminal : MonoBehaviour
         }
     }
 
+    // ---------- Privit stânga-dreapta ----------
+
+    private void UpdateLook()
+    {
+        if (!allowLookAround || lookCamera == null) return;
+
+        float delta = ReadLookInput();
+        if (delta == 0f) return;
+
+        // Cu zoom, camera se rotește mai fin, ca să nu „sară” imaginea.
+        if (zoomCamera != null && defaultFieldOfView > 0f) delta *= zoomCamera.fieldOfView / defaultFieldOfView;
+
+        lookYaw = Mathf.Clamp(lookYaw + delta, -maxLookAngle, maxLookAngle);
+        lookCamera.localRotation = Quaternion.Euler(0f, lookYaw, 0f);
+    }
+
+    private float ReadLookInput()
+    {
+        float keys = 0f;
+        bool rightButtonHeld;
+        Vector2 mousePosition;
+
+#if ENABLE_INPUT_SYSTEM
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null)
+        {
+            if (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed) keys -= 1f;
+            if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed) keys += 1f;
+        }
+        Mouse mouse = Mouse.current;
+        rightButtonHeld = mouse != null && mouse.rightButton.isPressed;
+        mousePosition = mouse != null ? mouse.position.ReadValue() : Vector2.zero;
+#else
+        if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) keys -= 1f;
+        if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) keys += 1f;
+        rightButtonHeld = Input.GetMouseButton(1);
+        mousePosition = Input.mousePosition;
+#endif
+
+        float drag = 0f;
+        if (rightButtonHeld)
+        {
+            if (dragging) drag = (mousePosition.x - lastMousePosition.x) * mouseDragSensitivity;
+            dragging = true;
+        }
+        else
+        {
+            dragging = false;
+        }
+        lastMousePosition = mousePosition;
+
+        return keys * keyTurnSpeed * Time.deltaTime + drag;
+    }
+
+    // ---------- Zoom cu rotița ----------
+
+    private void UpdateZoom()
+    {
+        if (!allowZoom || zoomCamera == null) return;
+
+        float scroll = ReadScrollSteps();
+        if (scroll != 0f)
+        {
+            float closest = Mathf.Min(minFieldOfView, defaultFieldOfView);
+            targetFieldOfView = Mathf.Clamp(targetFieldOfView - scroll * zoomStep, closest, defaultFieldOfView);
+        }
+
+        float blend = 1f - Mathf.Exp(-zoomSmoothing * Time.deltaTime);
+        zoomCamera.fieldOfView = Mathf.Lerp(zoomCamera.fieldOfView, targetFieldOfView, blend);
+    }
+
+    // +1 = rotița în față (zoom in), -1 = rotița în spate (zoom out), 0 = nimic.
+    private static float ReadScrollSteps()
+    {
+#if ENABLE_INPUT_SYSTEM
+        Mouse mouse = Mouse.current;
+        float y = mouse != null ? mouse.scroll.ReadValue().y : 0f;
+#else
+        float y = Input.mouseScrollDelta.y;
+#endif
+        if (y > 0f) return 1f;
+        if (y < 0f) return -1f;
+        return 0f;
+    }
+
     private Camera FindDesktopCamera()
     {
         Canvas desktopCanvas = FindDesktopCanvas();
@@ -280,5 +400,14 @@ public class VanCodeTerminal : MonoBehaviour
 
         if (screenCanvas != null) screenCanvas.worldCamera = desktopCamera;
         eventCamera = desktopCamera;
+
+        // De aici încolo camera se poate roti stânga-dreapta (vezi UpdateLook).
+        lookCamera = camTransform;
+        lookYaw = 0f;
+
+        // Și zoom cu rotița mouse-ului (vezi UpdateZoom).
+        zoomCamera = desktopCamera;
+        defaultFieldOfView = desktopCamera.fieldOfView;
+        targetFieldOfView = defaultFieldOfView;
     }
 }

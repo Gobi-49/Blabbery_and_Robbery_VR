@@ -36992,6 +36992,10 @@ MonoBehaviour:
   timeUpPanel: {fileID: 4316787796773859380}
   moveDesktopCameraHere: 0
   desktopCameraPoint: {fileID: 707580802246833315}
+  allowLookAround: 1
+  maxLookAngle: 80
+  keyTurnSpeed: 90
+  mouseDragSensitivity: 0.2
   placeholder: Insert code...
   maxLength: 6
   fallbackDoors: []
